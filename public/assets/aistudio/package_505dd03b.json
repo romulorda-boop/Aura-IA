@@ -1,0 +1,12 @@
+{
+  "name": "aura-tavus-backend",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Backend seguro para manter TAVUS_API_KEY e OPENROUTER_API_KEY fora do frontend e gerenciar sessões Tavus CVI.",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  }
+}

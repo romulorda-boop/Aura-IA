@@ -1,0 +1,6 @@
+{
+  "name": "Aura 3D",
+  "description": "Assistente virtual humana fotorrealista em português brasileiro com avatar Tavus CVI WebRTC, sincronização labial em tempo real e inteligência artificial via OpenRouter.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

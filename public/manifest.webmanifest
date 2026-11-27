@@ -1,0 +1,20 @@
+{
+  "name": "Aura — Assistente Virtual 3D e 2D",
+  "short_name": "Aura IA",
+  "description": "Assistente virtual em português brasileiro com avatar 2D anime e 3D realista (Tavus CVI / GLB), OpenRouter e voz.",
+  "lang": "pt-BR",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0A0E18",
+  "theme_color": "#0A0E18",
+  "icons": [
+    {
+      "src": "/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
