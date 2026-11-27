@@ -10,7 +10,6 @@ app.use(express.json({ limit: '2mb' }));
 const PORT = Number(process.env.PORT) || 3000;
 const TAVUS_API_KEY = process.env.TAVUS_API_KEY || '';
 const OPENROUTER_API_KEY = process.env.OPENROUTER_API_KEY || '';
-const DEFAULT_REPLICA_ID = process.env.DEFAULT_REPLICA_ID || 'r4b03c679d42';
 const TAVUS_BASE = 'https://tavusapi.com/v2';
 const OPENROUTER_BASE = 'https://openrouter.ai/api/v1';
 
@@ -21,8 +20,7 @@ app.get('/api/health', (_req, res) => {
   res.json({
     ok: true,
     tavusConfigured: Boolean(TAVUS_API_KEY),
-    openRouterConfigured: Boolean(OPENROUTER_API_KEY),
-    defaultReplicaId: DEFAULT_REPLICA_ID
+    openRouterConfigured: Boolean(OPENROUTER_API_KEY)
   });
 });
 
@@ -164,7 +162,10 @@ async function fetchTavusReplica(replicaId) {
 
 app.get('/api/tavus/replicas/:id/validate', async (req, res) => {
   if (!requireTavusKey(res)) return;
-  const replicaId = (req.params.id || DEFAULT_REPLICA_ID).trim();
+  const replicaId = (req.params.id || '').trim();
+  if (!replicaId) {
+    return res.status(400).json({ error: 'replica_id obrigatório.' });
+  }
   try {
     const result = await fetchTavusReplica(replicaId);
     if (!result.ok) {
@@ -185,15 +186,19 @@ app.post('/api/tavus/conversations/start', async (req, res) => {
   }
 
   const {
-    replica_id = DEFAULT_REPLICA_ID,
-    persona_name = 'Clara',
-    system_prompt = 'Você é Clara, uma assistente virtual falando português brasileiro (pt-BR).',
+    replica_id = '',
+    persona_name = 'Aura',
+    system_prompt = 'Você é Aura, uma assistente virtual falando português brasileiro (pt-BR).',
     chat_model_id = 'google/gemini-2.0-flash-exp:free',
     pipeline_mode = 'full',
     voice_id = '',
     custom_greeting = 'Olá! Como posso ajudar hoje?',
     languages = ['pt']
   } = req.body || {};
+
+  if (!replica_id) {
+    return res.status(400).json({ error: 'replica_id obrigatório.' });
+  }
 
   try {
     const check = await fetchTavusReplica(replica_id);

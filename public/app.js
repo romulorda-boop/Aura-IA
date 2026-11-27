@@ -1,20 +1,20 @@
 import { Anime2DAvatarEngine } from './avatar-2d.js';
+import { SpriteAuraAvatarEngine } from './avatar-aura.js';
 import { PtBrWordLipSyncDriver } from './lipsync.js';
 
-const STORAGE_KEY = 'aura_pwa_state_v1';
+const STORAGE_KEY = 'aura_pwa_state_v2';
 
 const defaultState = {
-  avatarMode: '2d',
+  avatarMode: 'aura',
   quality: 'economic',
   glbUrl: '',
-  replicaId: 'r4b03c679d42',
   chatModel: '',
   freeOnly: true,
   voiceUri: '',
   speechRate: 1.0,
   volume: 0.9,
   memoryEnabled: true,
-  personaName: 'Clara',
+  personaName: 'Aura',
   personaInstructions: 'Empática, natural, fala português brasileiro (pt-BR) de forma acolhedora e concisa para voz.',
   messages: [],
   memories: []
@@ -26,20 +26,18 @@ let continuousMode = false;
 let recognition = null;
 let silenceTimer = null;
 let activeStreamController = null;
-let activeTavus = null;
-let dailyCall = null;
 let threeCtx = null;
 let avatar2d = null;
+let currentEngineKind = null;
 let modelsCatalog = [];
 let ptBrVoices = [];
 let deferredInstallPrompt = null;
 let lowFpsCount = 0;
+let fallbackLipTimer = null;
 
 const $ = (id) => document.getElementById(id);
 const canvas2d = $('pwa-2d-canvas');
 const canvas3d = $('pwa-3d-canvas');
-const videoEl = $('tavus-video');
-const audioEl = $('tavus-audio');
 
 const lipSync = new PtBrWordLipSyncDriver((weights) => {
   if (avatar2d) avatar2d.setVisemes(weights);
@@ -57,8 +55,15 @@ const lipSync = new PtBrWordLipSyncDriver((weights) => {
 
 function loadState() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? { ...defaultState, ...JSON.parse(raw) } : { ...defaultState };
+    const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('aura_pwa_state_v1');
+    if (!raw) return { ...defaultState };
+    const parsed = JSON.parse(raw);
+    delete parsed.replicaId;
+    const merged = { ...defaultState, ...parsed };
+    if (!['aura', '2d', '3d'].includes(merged.avatarMode)) {
+      merged.avatarMode = 'aura';
+    }
+    return merged;
   } catch {
     return { ...defaultState };
   }
@@ -97,9 +102,11 @@ function clearError() {
 }
 
 function updateBadge(fps = 0) {
-  const modeLabel = state.avatarMode === '2d'
-    ? '2D Anime'
-    : activeTavus ? '3D Tavus' : threeCtx ? '3D GLB' : '3D Realista';
+  const modeLabel = state.avatarMode === 'aura'
+    ? 'Aura'
+    : state.avatarMode === '2d'
+      ? 'Clara 2D'
+      : threeCtx ? '3D GLB' : '3D';
   const qLabel = state.quality === 'quality' ? 'Qualidade' : state.quality === 'balanced' ? 'Equilibrado' : 'Econômico';
   $('mode-badge').textContent = `${modeLabel} • ${qLabel}${fps > 0 ? ` • ${fps}fps` : ''}`;
 }
@@ -135,15 +142,21 @@ function dispose3d() {
 }
 
 async function applyAvatarMode() {
-  if (state.avatarMode === '2d') {
-    if (activeTavus) await endTavusSession();
+  if (state.avatarMode === 'aura' || state.avatarMode === '2d') {
     dispose3d();
     canvas3d.classList.remove('active');
-    videoEl.classList.remove('active');
     canvas2d.classList.add('active');
-    $('tavus-card').classList.remove('visible');
+    $('glb-card').classList.remove('visible');
+
+    if (avatar2d && currentEngineKind !== state.avatarMode) {
+      avatar2d.stop();
+      avatar2d = null;
+    }
     if (!avatar2d) {
-      avatar2d = new Anime2DAvatarEngine(canvas2d, onFpsSample);
+      avatar2d = state.avatarMode === 'aura'
+        ? new SpriteAuraAvatarEngine(canvas2d, onFpsSample)
+        : new Anime2DAvatarEngine(canvas2d, onFpsSample);
+      currentEngineKind = state.avatarMode;
     }
     avatar2d.setQuality(state.quality);
     avatar2d.setState(assistantStatus);
@@ -152,15 +165,13 @@ async function applyAvatarMode() {
     if (avatar2d) {
       avatar2d.stop();
       avatar2d = null;
+      currentEngineKind = null;
     }
     canvas2d.classList.remove('active');
-    if (activeTavus) {
-      videoEl.classList.add('active');
-      $('tavus-card').classList.remove('visible');
-    } else if (state.glbUrl) {
+    if (state.glbUrl) {
       await loadGlb(state.glbUrl);
     } else {
-      $('tavus-card').classList.add('visible');
+      $('glb-card').classList.add('visible');
     }
   }
   updateBadge();
@@ -172,7 +183,7 @@ async function loadGlb(url) {
   try {
     const THREE = await import('https://unpkg.com/three@0.170.0/build/three.module.js');
     const { GLTFLoader } = await import('https://unpkg.com/three@0.170.0/examples/jsm/loaders/GLTFLoader.js');
-    $('tavus-card').classList.remove('visible');
+    $('glb-card').classList.remove('visible');
     canvas3d.classList.add('active');
     const renderer = new THREE.WebGLRenderer({ canvas: canvas3d, antialias: state.quality !== 'economic', alpha: true, powerPreference: 'low-power' });
     renderer.setPixelRatio(state.quality === 'quality' ? 1.5 : state.quality === 'balanced' ? 1.25 : 1.0);
@@ -200,7 +211,7 @@ async function loadGlb(url) {
     threeCtx.rafId = requestAnimationFrame(loop);
   } catch (err) {
     canvas3d.classList.remove('active');
-    $('tavus-card').classList.add('visible');
+    $('glb-card').classList.add('visible');
     showError('Erro ao carregar GLB 3D: ' + err.message);
   }
 }
@@ -256,32 +267,61 @@ function loadVoices() {
   }
 }
 
+function stopFallbackLipSync() {
+  if (fallbackLipTimer) {
+    clearTimeout(fallbackLipTimer);
+    fallbackLipTimer = null;
+  }
+}
+
 function speakTextPtBr(text) {
   return new Promise((resolve) => {
-    if (!text || !('speechSynthesis' in window)) {
+    const cleanText = (text || '').replace(/[*_`#]/g, '').trim();
+    if (!cleanText || !('speechSynthesis' in window)) {
       resolve();
       return;
     }
     window.speechSynthesis.cancel();
-    const utt = new SpeechSynthesisUtterance(text.replace(/[*_`#]/g, ''));
+    stopFallbackLipSync();
+
+    const utt = new SpeechSynthesisUtterance(cleanText);
     utt.lang = 'pt-BR';
     utt.rate = state.speechRate;
     utt.volume = state.volume;
     const match = ptBrVoices.find((v) => v.voiceURI === state.voiceUri) || ptBrVoices.find((v) => v.lang === 'pt-BR');
     if (match) utt.voice = match;
+
+    let boundarySeen = false;
+    const words = cleanText.split(/\s+/).filter(Boolean);
+    let wordIdx = 0;
+
+    const runFallback = () => {
+      if (boundarySeen || wordIdx >= words.length) return;
+      const word = words[wordIdx++];
+      lipSync.driveWord(word, state.speechRate);
+      const wordMs = Math.max(150, Math.round((word.length * 68 + 70) / Math.max(0.6, state.speechRate)));
+      fallbackLipTimer = setTimeout(runFallback, wordMs);
+    };
+
     setStatus('speaking');
+    fallbackLipTimer = setTimeout(runFallback, 180);
+
     utt.onboundary = (ev) => {
       if (ev.name === 'word') {
-        const chunk = text.slice(ev.charIndex).split(/\s+/)[0];
+        boundarySeen = true;
+        stopFallbackLipSync();
+        const chunk = cleanText.slice(ev.charIndex).split(/\s+/)[0];
         lipSync.driveWord(chunk, state.speechRate);
       }
     };
     utt.onend = () => {
+      stopFallbackLipSync();
       lipSync.stop();
       setStatus('idle');
       resolve();
     };
     utt.onerror = () => {
+      stopFallbackLipSync();
       lipSync.stop();
       setStatus('idle');
       resolve();
@@ -295,11 +335,9 @@ function interruptAllSpeech() {
     activeStreamController.abort();
     activeStreamController = null;
   }
+  stopFallbackLipSync();
   if ('speechSynthesis' in window) window.speechSynthesis.cancel();
   lipSync.stop();
-  if (dailyCall) {
-    dailyCall.sendAppMessage({ message_type: 'conversation', event_type: 'conversation.interrupt', conversation_id: activeTavus?.conversation_id || '' }, '*');
-  }
   setStatus('idle');
 }
 
@@ -316,17 +354,6 @@ async function sendUserText(raw) {
   }
   saveState();
   renderMessages();
-
-  if (activeTavus && activeTavus.pipeline_mode === 'full' && dailyCall) {
-    setStatus('thinking');
-    dailyCall.sendAppMessage({
-      message_type: 'conversation',
-      event_type: 'conversation.respond',
-      conversation_id: activeTavus.conversation_id,
-      properties: { text }
-    }, '*');
-    return;
-  }
 
   setStatus('thinking');
   const assistantMsg = { role: 'assistant', content: '…', time };
@@ -379,17 +406,8 @@ async function sendUserText(raw) {
       }
     }
     saveState();
-    if (activeTavus && dailyCall) {
-      dailyCall.sendAppMessage({
-        message_type: 'conversation',
-        event_type: 'conversation.echo',
-        conversation_id: activeTavus.conversation_id,
-        properties: { modality: 'text', text: full, done: true }
-      }, '*');
-    } else {
-      await speakTextPtBr(full);
-      if (continuousMode) startVoiceRecognition();
-    }
+    await speakTextPtBr(full);
+    if (continuousMode) startVoiceRecognition();
   } catch (err) {
     if (err.name !== 'AbortError') {
       assistantMsg.content = 'Erro: ' + err.message;
@@ -443,94 +461,6 @@ function startVoiceRecognition() {
   recognition.start();
 }
 
-async function validateReplica() {
-  const id = state.replicaId.trim() || 'r4b03c679d42';
-  $('tavus-card-desc').textContent = `Validando réplica ${id} na Tavus…`;
-  try {
-    const resp = await fetch(`/api/tavus/replicas/${encodeURIComponent(id)}/validate`);
-    const data = await resp.json();
-    if (!resp.ok) throw new Error(data.error || `HTTP ${resp.status}`);
-    $('tavus-card-desc').textContent = `Réplica ${data.replica_name || id} verificada (${data.status}). Pronta para iniciar.`;
-  } catch (err) {
-    $('tavus-card-desc').textContent = err.message;
-    showError(err.message);
-  }
-}
-
-async function startTavusSession() {
-  try {
-    if (!window.DailyIframe) {
-      await new Promise((res, rej) => {
-        const s = document.createElement('script');
-        s.src = 'https://unpkg.com/@daily-co/daily-js';
-        s.onload = res;
-        s.onerror = () => rej(new Error('Falha ao carregar Daily WebRTC SDK.'));
-        document.head.appendChild(s);
-      });
-    }
-    $('tavus-card-desc').textContent = 'Criando sessão Tavus CVI…';
-    const resp = await fetch('/api/tavus/conversations/start', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        replica_id: state.replicaId,
-        persona_name: state.personaName,
-        system_prompt: `Você é ${state.personaName}, assistente virtual falando português brasileiro (pt-BR). ${state.personaInstructions}`,
-        chat_model_id: state.chatModel || 'google/gemini-2.0-flash-exp:free',
-        languages: ['pt']
-      })
-    });
-    const session = await resp.json();
-    if (!resp.ok) throw new Error(session.error || 'Erro ao iniciar Tavus.');
-
-    activeTavus = session;
-    $('tavus-card').classList.remove('visible');
-    $('end-tavus-btn').style.display = 'inline-flex';
-    videoEl.classList.add('active');
-
-    dailyCall = window.DailyIframe.createCallObject({ audioSource: session.pipeline_mode === 'full', videoSource: false });
-    dailyCall.on('track-started', (ev) => {
-      if (ev.participant?.local) return;
-      if (ev.track.kind === 'video') {
-        videoEl.srcObject = new MediaStream([ev.track]);
-        videoEl.play().catch(() => {});
-      } else if (ev.track.kind === 'audio') {
-        audioEl.srcObject = new MediaStream([ev.track]);
-        audioEl.volume = state.volume;
-        audioEl.play().catch(() => {});
-      }
-    });
-    dailyCall.on('app-message', (ev) => {
-      const d = ev?.data;
-      if (!d) return;
-      if (d.event_type === 'conversation.started_speaking') setStatus('speaking');
-      if (d.event_type === 'conversation.stopped_speaking') setStatus('idle');
-    });
-    await dailyCall.join({ url: session.conversation_url });
-    updateBadge();
-  } catch (err) {
-    showError(err.message);
-  }
-}
-
-async function endTavusSession() {
-  if (dailyCall) {
-    try { await dailyCall.leave(); await dailyCall.destroy(); } catch {}
-    dailyCall = null;
-  }
-  if (activeTavus?.conversation_id) {
-    await fetch('/api/tavus/conversations/end', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ conversation_id: activeTavus.conversation_id })
-    }).catch(() => {});
-  }
-  activeTavus = null;
-  videoEl.classList.remove('active');
-  $('end-tavus-btn').style.display = 'none';
-  await applyAvatarMode();
-}
-
 async function refreshModels() {
   try {
     const resp = await fetch('/api/openrouter/models');
@@ -554,6 +484,16 @@ async function refreshModels() {
   } catch {}
 }
 
+function syncPersonaNameForMode(mode) {
+  if (mode === 'aura' && state.personaName === 'Clara') {
+    state.personaName = 'Aura';
+  } else if (mode === '2d' && state.personaName === 'Aura') {
+    state.personaName = 'Clara';
+  }
+  $('persona-title').textContent = state.personaName;
+  $('cfg-persona-name').value = state.personaName;
+}
+
 // --- Eventos de Interface ---
 $('send-btn').onclick = () => {
   const val = $('text-input').value;
@@ -571,26 +511,30 @@ $('continuous-btn').onclick = () => {
 $('interrupt-btn').onclick = () => interruptAllSpeech();
 $('dismiss-error-btn').onclick = clearError;
 $('mode-pill-btn').onclick = async () => {
-  state.avatarMode = state.avatarMode === '2d' ? '3d' : '2d';
+  const order = ['aura', '2d', '3d'];
+  const idx = order.indexOf(state.avatarMode);
+  state.avatarMode = order[(idx + 1) % order.length];
   $('cfg-avatar-mode').value = state.avatarMode;
+  syncPersonaNameForMode(state.avatarMode);
   saveState();
   await applyAvatarMode();
 };
-$('validate-replica-btn').onclick = validateReplica;
-$('start-tavus-btn').onclick = startTavusSession;
-$('end-tavus-btn').onclick = endTavusSession;
+$('open-glb-cfg-btn').onclick = () => $('settings-modal').classList.add('open');
 $('settings-btn').onclick = () => $('settings-modal').classList.add('open');
 $('close-settings-btn').onclick = () => $('settings-modal').classList.remove('open');
 $('volume-btn').onclick = () => $('settings-modal').classList.add('open');
 
 $('cfg-avatar-mode').value = state.avatarMode;
-$('cfg-avatar-mode').onchange = async (e) => { state.avatarMode = e.target.value; saveState(); await applyAvatarMode(); };
+$('cfg-avatar-mode').onchange = async (e) => {
+  state.avatarMode = e.target.value;
+  syncPersonaNameForMode(state.avatarMode);
+  saveState();
+  await applyAvatarMode();
+};
 $('cfg-quality').value = state.quality;
 $('cfg-quality').onchange = (e) => { state.quality = e.target.value; saveState(); if (avatar2d) avatar2d.setQuality(state.quality); updateBadge(); };
 $('cfg-glb-url').value = state.glbUrl;
 $('cfg-glb-url').onchange = (e) => { state.glbUrl = e.target.value.trim(); saveState(); if (state.avatarMode === '3d') applyAvatarMode(); };
-$('cfg-replica-id').value = state.replicaId;
-$('cfg-replica-id').onchange = (e) => { state.replicaId = e.target.value.trim() || 'r4b03c679d42'; saveState(); };
 $('cfg-free-only').checked = state.freeOnly;
 $('cfg-free-only').onchange = (e) => { state.freeOnly = e.target.checked; saveState(); refreshModels(); };
 $('cfg-model').onchange = (e) => { state.chatModel = e.target.value; saveState(); };
@@ -600,9 +544,9 @@ $('cfg-rate-val').textContent = `${state.speechRate.toFixed(1)}x`;
 $('cfg-rate').oninput = (e) => { state.speechRate = Number(e.target.value); $('cfg-rate-val').textContent = `${state.speechRate.toFixed(1)}x`; saveState(); };
 $('cfg-volume').value = state.volume;
 $('cfg-vol-val').textContent = `${Math.round(state.volume * 100)}%`;
-$('cfg-volume').oninput = (e) => { state.volume = Number(e.target.value); audioEl.volume = state.volume; $('cfg-vol-val').textContent = `${Math.round(state.volume * 100)}%`; saveState(); };
+$('cfg-volume').oninput = (e) => { state.volume = Number(e.target.value); $('cfg-vol-val').textContent = `${Math.round(state.volume * 100)}%`; saveState(); };
 $('cfg-persona-name').value = state.personaName;
-$('cfg-persona-name').onchange = (e) => { state.personaName = e.target.value.trim() || 'Clara'; $('persona-title').textContent = state.personaName; saveState(); };
+$('cfg-persona-name').onchange = (e) => { state.personaName = e.target.value.trim() || 'Aura'; $('persona-title').textContent = state.personaName; saveState(); };
 $('cfg-persona-prompt').value = state.personaInstructions;
 $('cfg-persona-prompt').onchange = (e) => { state.personaInstructions = e.target.value; saveState(); };
 $('cfg-memory-enabled').checked = state.memoryEnabled;

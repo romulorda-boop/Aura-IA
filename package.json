@@ -5,11 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "node server.mjs",
-    "build": "node --check server.mjs && node --check public/app.js && node --check public/avatar-2d.js && node --check public/lipsync.js && node --check public/sw.js",
+    "build": "node --check server.mjs && node --check public/app.js && node --check public/avatar-2d.js && node --check public/avatar-aura.js && node --check public/lipsync.js && node --check public/sw.js",
     "start": "node server.mjs",
     "preview": "node server.mjs",
     "clean": "rm -rf dist",
-    "lint": "node --check server.mjs && node --check public/app.js && node --check public/avatar-2d.js && node --check public/lipsync.js && node --check public/sw.js"
+    "lint": "node --check server.mjs && node --check public/app.js && node --check public/avatar-2d.js && node --check public/avatar-aura.js && node --check public/lipsync.js && node --check public/sw.js"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

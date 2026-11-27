@@ -14,14 +14,12 @@
     <section class="stage-pane">
       <canvas id="pwa-2d-canvas" class="stage-layer active"></canvas>
       <canvas id="pwa-3d-canvas" class="stage-layer"></canvas>
-      <video id="tavus-video" class="stage-layer" autoplay playsinline muted></video>
-      <audio id="tavus-audio" autoplay playsinline></audio>
 
       <div class="hud-top">
         <div class="pill">
           <span id="state-dot" class="dot"></span>
           <div>
-            <strong id="persona-title">Clara</strong>
+            <strong id="persona-title">Aura</strong>
             <div id="state-label" style="font-size:11px;color:#94a3b8;">Aguardando</div>
           </div>
         </div>
@@ -32,22 +30,20 @@
         </div>
       </div>
 
-      <div id="tavus-card" class="tavus-card">
-        <strong>Modo 3D Realista • Réplica r4b03c679d42</strong>
-        <p id="tavus-card-desc" style="font-size:12px;color:#94a3b8;">
-          Valide a réplica Tavus antes de iniciar WebRTC (ou carregue uma URL .glb nas Configurações).
+      <div id="glb-card" class="tavus-card">
+        <strong>Avatar 3D (GLB / glTF)</strong>
+        <p id="glb-card-desc" style="font-size:12px;color:#94a3b8;">
+          Informe uma URL de modelo 3D .glb ou .gltf nas Configurações para exibir o avatar 3D.
         </p>
         <div class="row" style="justify-content:center;">
-          <button id="validate-replica-btn" class="btn">Verificar Réplica</button>
-          <button id="start-tavus-btn" class="btn primary">Iniciar Sessão</button>
+          <button id="open-glb-cfg-btn" class="btn primary">Abrir Configurações</button>
         </div>
       </div>
 
       <div class="hud-bottom">
         <button id="mode-pill-btn" class="pill" style="cursor:pointer;">
-          <span id="mode-badge">2D Anime • Econômico</span>
+          <span id="mode-badge">Aura • Econômico</span>
         </button>
-        <button id="end-tavus-btn" class="btn danger" style="display:none;">Encerrar Tavus</button>
       </div>
     </section>
 
@@ -80,10 +76,11 @@
       </div>
 
       <div class="field">
-        <label for="cfg-avatar-mode">Estilo de Avatar</label>
+        <label for="cfg-avatar-mode">Lista de Avatares</label>
         <select id="cfg-avatar-mode">
-          <option value="2d">Avatar 2D Anime (leve, padrão Moto G17)</option>
-          <option value="3d">Avatar 3D Realista (Tavus CVI / GLB)</option>
+          <option value="aura">Aura (Retrato Animado com Sprites)</option>
+          <option value="2d">Clara (Avatar 2D Anime)</option>
+          <option value="3d">Avatar 3D (Modelo GLB/glTF)</option>
         </select>
       </div>
 
@@ -97,13 +94,8 @@
       </div>
 
       <div class="field">
-        <label for="cfg-glb-url">URL Modelo 3D GLB/glTF (opcional para modo 3D offline)</label>
-        <input id="cfg-glb-url" type="url" placeholder="https://.../clara_rigged.glb" />
-      </div>
-
-      <div class="field">
-        <label for="cfg-replica-id">Tavus Replica / Face ID</label>
-        <input id="cfg-replica-id" type="text" value="r4b03c679d42" />
+        <label for="cfg-glb-url">URL Modelo 3D GLB/glTF (opcional para modo 3D)</label>
+        <input id="cfg-glb-url" type="url" placeholder="https://.../aura_rigged.glb" />
       </div>
 
       <div class="row">
@@ -137,7 +129,7 @@
 
       <div class="field">
         <label for="cfg-persona-name">Nome da Personagem</label>
-        <input id="cfg-persona-name" type="text" value="Clara" />
+        <input id="cfg-persona-name" type="text" value="Aura" />
       </div>
 
       <div class="field">

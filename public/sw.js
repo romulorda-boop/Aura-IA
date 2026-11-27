@@ -1,13 +1,18 @@
-const CACHE_NAME = 'aura-pwa-shell-v1';
+const CACHE_NAME = 'aura-pwa-shell-v2';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
   '/styles.css',
   '/app.js',
   '/avatar-2d.js',
+  '/avatar-aura.js',
   '/lipsync.js',
   '/manifest.webmanifest',
-  '/icons/icon.svg'
+  '/icons/icon.svg',
+  '/assets/aistudio/Avatar_Aura_34e2ab6c.jpg',
+  '/assets/aistudio/file_00000000b5ac820ebd1e47b0a769c27b_546d1598.png',
+  '/assets/aistudio/file_000000006998820e9081010d095b0c20_640acf28.png',
+  '/assets/aistudio/file_000000004cb0820eaa1fcefae5aceca6_b70cb2d6.png'
 ];
 
 self.addEventListener('install', (event) => {
@@ -31,9 +36,8 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
-
   const url = new URL(req.url);
-  // Nunca armazenar vídeos, áudios, rotas de API, WebRTC ou modelos externos em cache permanente
+
   if (
     url.origin !== self.location.origin ||
     url.pathname.startsWith('/api/') ||
